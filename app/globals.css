@@ -1,14 +1,22 @@
 @import "tailwindcss";
 
 @theme inline {
+  /*
+   * Text tokens hold WCAG AA (4.5:1) on bg, surface and surface-2 measured
+   * with the grain overlay on top (it lifts backgrounds by up to ~10/255).
+   */
   --color-bg: #0C0C0C;
-  --color-surface: #1F1F1F;
-  --color-surface-2: #171717;
+  --color-surface: #1A1A1A;
+  --color-surface-2: #151515;
   --color-offwhite: #EDEAE3;
   --color-accent: #FF4D2E;
   --color-highlight: #D9FF3D;
-  --color-muted: #7C7C78;
+  --color-muted: #96968F;
+  --color-placeholder: #84847E;
+  /* Decorative dividers */
   --color-border: #262624;
+  /* Boundaries of form controls: 3:1 non-text contrast */
+  --color-line: #6E6E69;
 
   --font-display: var(--font-clash), "Arial Narrow", sans-serif;
   --font-sans: var(--font-general), system-ui, sans-serif;
@@ -49,6 +57,40 @@ body {
 
 .font-display {
   font-family: var(--font-clash), "Arial Narrow", sans-serif;
+  /* Clash's word space is narrow; with tight tracking words run together. */
+  word-spacing: 0.06em;
+}
+
+/* Base layer so a component can still restyle its own focus state. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+
+  /* Targets of skip/section links take focus; no ring on the whole block. */
+  [tabindex="-1"]:focus {
+    outline: none;
+  }
+}
+
+.skip-link {
+  position: fixed;
+  left: 1rem;
+  top: 1rem;
+  z-index: 110;
+  padding: 0.75rem 1.25rem;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-bg);
+  font-size: 0.875rem;
+  font-weight: 500;
+  transform: translateY(-200%);
+  transition: transform 0.2s ease;
+}
+.skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid var(--color-offwhite);
 }
 
 ::selection {
@@ -80,6 +122,40 @@ body {
   will-change: transform;
 }
 
+/*
+ * Hero entrance, in CSS so it plays from the server HTML without waiting for
+ * JavaScript. Letters fly in from a scattered position set per letter with
+ * --kx/--ky/--kr; they stay opaque so the headline paints immediately.
+ */
+.kinetic-in {
+  display: inline-block;
+  animation: kinetic-in 1.25s cubic-bezier(0.22, 1.25, 0.36, 1) both;
+  animation-delay: var(--kd, 0s);
+}
+@keyframes kinetic-in {
+  from {
+    transform: translate(var(--kx, 0), var(--ky, 0)) rotate(var(--kr, 0));
+  }
+  to {
+    transform: none;
+  }
+}
+
+.rise-in {
+  animation: rise-in 0.9s var(--ease-out-expo) both;
+  animation-delay: var(--rd, 0s);
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--ry, 16px));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* Premium film grain */
 .grain {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -87,16 +163,208 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Everything lands in its final state at once: no delays, no loops. */
   *,
   *::before,
   *::after {
     animation-duration: 0.001ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+    transition-delay: 0s !important;
   }
   @media (pointer: fine) {
     html.custom-cursor,
     html.custom-cursor * {
       cursor: auto !important;
     }
+  }
+}
+
+/* Long-form legal pages */
+.legal h2 {
+  margin-top: 3rem;
+  font-family: var(--font-clash), "Arial Narrow", sans-serif;
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-offwhite);
+}
+.legal p,
+.legal li {
+  margin-top: 0.875rem;
+  font-size: 1rem;
+  line-height: 1.75;
+  color: var(--color-muted);
+}
+.legal ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.legal li::marker {
+  color: var(--color-accent);
+}
+.legal a {
+  color: var(--color-offwhite);
+  text-decoration: underline;
+  text-decoration-color: var(--color-accent);
+  text-underline-offset: 3px;
+}
+.legal a:hover {
+  color: var(--color-accent);
+}
+.legal strong {
+  color: var(--color-offwhite);
+  font-weight: 500;
+}
+
+/*
+ * Case-study visuals: CSS-only motion loops (compositor-friendly transforms
+ * and opacity). Every loop has a designed static frame for reduced motion.
+ */
+.v-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: v-ripple 4.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation-delay: var(--vd, 0s);
+}
+@keyframes v-ripple {
+  0% {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.v-breathe {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: v-breathe 4.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@keyframes v-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  14% {
+    transform: scale(1.12);
+  }
+  40% {
+    transform: scale(0.98);
+  }
+}
+
+.v-travel {
+  animation: v-travel var(--vdur, 1.2s) var(--vease, ease) infinite alternate;
+  animation-delay: var(--vd, 0s);
+}
+@keyframes v-travel {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v-anim {
+    animation: none !important;
+  }
+}
+
+/* Seamless horizontal drift: content is drawn twice as wide and slides by half. */
+.v-drift {
+  transform-box: fill-box;
+  animation: v-drift var(--vdur, 14s) linear infinite;
+  animation-delay: var(--vd, 0s);
+}
+@keyframes v-drift {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Slow rotation about the element's own centre (SVG groups included). */
+.v-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: v-spin var(--vdur, 60s) linear infinite;
+  animation-direction: var(--vdir, normal);
+}
+@keyframes v-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* A beat: quick swell, slow release. */
+.v-beat {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: v-beat var(--vdur, 0.9s) cubic-bezier(0.2, 0.9, 0.3, 1) infinite;
+  animation-delay: var(--vd, 0s);
+}
+@keyframes v-beat {
+  0% {
+    transform: scale(1.35);
+    opacity: 1;
+  }
+  60%,
+  100% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+}
+
+/*
+ * Hero wordmark: each letter rises from behind its baseline. The clip is only
+ * needed while the letter rises; it's released afterwards (step-end) so the
+ * cursor distortion can push letters past their box without being cut off.
+ */
+.mask-letter {
+  display: inline-block;
+  clip-path: inset(-10% -20% 0 -20%);
+  animation: mask-release var(--md, 1.6s) step-end both;
+}
+@keyframes mask-release {
+  to {
+    clip-path: none;
+  }
+}
+.mask-rise {
+  display: inline-block;
+  animation: mask-rise 1.1s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--kd, 0s);
+}
+@keyframes mask-rise {
+  from {
+    transform: translateY(102%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* Hero reel: one progress segment fills per slide. */
+.reel-progress {
+  transform-origin: left;
+  animation: reel-progress var(--reel, 5s) linear both;
+}
+@keyframes reel-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
   }
 }

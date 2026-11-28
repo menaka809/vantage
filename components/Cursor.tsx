@@ -2,12 +2,16 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
+import { usePathname } from "next/navigation";
+import { FINE_POINTER_MOTION, useMediaQuery } from "@/lib/useMediaQuery";
 
 export type CursorVariant = "default" | "link" | "view" | "hidden";
 
@@ -44,33 +48,74 @@ const SIZES: Record<CursorVariant, number> = {
 export default function CursorProvider({ children }: { children: ReactNode }) {
   const ringRef = useRef<HTMLDivElement>(null);
   const dotRef = useRef<HTMLDivElement>(null);
-  const [variant, setVariant] = useState<CursorVariant>("default");
-  const [label, setLabel] = useState("");
-  const [enabled, setEnabled] = useState(false);
+  const pathname = usePathname();
+  // State is tagged with the route it was set on. Clicking a link unmounts the
+  // hovered element without a mouseleave, so a new route starts at default.
+  const [state, setState] = useState({
+    variant: "default" as CursorVariant,
+    label: "",
+    path: pathname,
+  });
+  const onRoute = state.path === pathname;
+  // Any link or button under the pointer gets the "link" ring automatically
+  // (the native cursor is hidden, so every clickable thing needs feedback).
+  // A variant a component asks for explicitly, like "View case", wins.
+  const [overInteractive, setOverInteractive] = useState(false);
+  // Hidden until the mouse first moves, so it never sits mid-screen on load.
+  const [active, setActive] = useState(false);
+  const explicit = onRoute ? state.variant : "default";
+  const variant: CursorVariant =
+    explicit !== "default" ? explicit : overInteractive ? "link" : "default";
+  const label = onRoute ? state.label : "";
+  const setVariant = useCallback(
+    (v: CursorVariant) =>
+      setState((s) => ({ ...s, variant: v, path: pathname })),
+    [pathname]
+  );
+  const setLabel = useCallback(
+    (l: string) => setState((s) => ({ ...s, label: l, path: pathname })),
+    [pathname]
+  );
+  // Only with a real mouse and no "reduce motion" preference; touch and
+  // reduced-motion users keep the native cursor.
+  const enabled = useMediaQuery(FINE_POINTER_MOTION);
   const pressed = useRef(false);
 
   useEffect(() => {
-    if (
-      window.matchMedia("(pointer: coarse)").matches ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      document.documentElement.classList.remove("custom-cursor");
-      return;
-    }
-    setEnabled(true);
+    // The native cursor is hidden only once the custom one is running.
+    document.documentElement.classList.toggle("custom-cursor", enabled);
+    if (!enabled) return;
 
     const target = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
     const ring = { ...target };
     const dot = { ...target };
 
+    let first = true;
     const onMove = (e: MouseEvent) => {
       target.x = e.clientX;
       target.y = e.clientY;
+      if (first) {
+        first = false;
+        // Start exactly at the pointer rather than easing in from elsewhere.
+        ring.x = dot.x = e.clientX;
+        ring.y = dot.y = e.clientY;
+        setActive(true);
+      }
     };
+    const INTERACTIVE = 'a[href], button:not([disabled]), label, select, summary, [role="button"]';
+    const onOver = (e: MouseEvent) => {
+      const el = e.target instanceof Element ? e.target.closest(INTERACTIVE) : null;
+      setOverInteractive(el !== null);
+    };
+    const onLeaveWindow = () => setActive(false);
+    const onEnterWindow = () => !first && setActive(true);
     const onDown = () => (pressed.current = true);
     const onUp = () => (pressed.current = false);
 
     window.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseover", onOver);
+    document.documentElement.addEventListener("mouseleave", onLeaveWindow);
+    document.documentElement.addEventListener("mouseenter", onEnterWindow);
     window.addEventListener("mousedown", onDown);
     window.addEventListener("mouseup", onUp);
 
@@ -91,18 +136,23 @@ export default function CursorProvider({ children }: { children: ReactNode }) {
 
     return () => {
       window.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseover", onOver);
+      document.documentElement.removeEventListener("mouseleave", onLeaveWindow);
+      document.documentElement.removeEventListener("mouseenter", onEnterWindow);
       window.removeEventListener("mousedown", onDown);
       window.removeEventListener("mouseup", onUp);
       cancelAnimationFrame(raf);
+      document.documentElement.classList.remove("custom-cursor");
     };
-  }, []);
+  }, [enabled]);
 
+  const ctx = useMemo(() => ({ setVariant, setLabel }), [setVariant, setLabel]);
   const size = SIZES[variant];
   const isSolid = variant === "view";
   const blend = variant === "default" || variant === "link";
 
   return (
-    <Ctx.Provider value={{ setVariant, setLabel }}>
+    <Ctx.Provider value={ctx}>
       {children}
       {enabled && (
         <>
@@ -113,7 +163,7 @@ export default function CursorProvider({ children }: { children: ReactNode }) {
             style={{
               width: size,
               height: size,
-              opacity: variant === "hidden" ? 0 : 1,
+              opacity: !active || variant === "hidden" ? 0 : 1,
               border: isSolid ? "none" : "1.5px solid rgba(237,234,227,0.6)",
               background: isSolid ? "var(--color-accent)" : "transparent",
               mixBlendMode: blend ? "difference" : "normal",
@@ -129,7 +179,7 @@ export default function CursorProvider({ children }: { children: ReactNode }) {
             ref={dotRef}
             aria-hidden
             className="pointer-events-none fixed left-0 top-0 z-[100] h-1.5 w-1.5 rounded-full bg-offwhite transition-opacity duration-200"
-            style={{ opacity: variant === "default" ? 1 : 0, mixBlendMode: "difference" }}
+            style={{ opacity: active && variant === "default" ? 1 : 0, mixBlendMode: "difference" }}
           />
         </>
       )}
