@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type ReactNode } from "react";
-import { motion, useMotionValue, useReducedMotion, useSpring } from "framer-motion";
+import { m, useMotionValue, useReducedMotion, useSpring } from "framer-motion";
 
 /** Pulls its child toward the cursor — the Cuberto-style magnetic effect. */
 export default function Magnetic({
@@ -34,7 +34,7 @@ export default function Magnetic({
   };
 
   return (
-    <motion.div
+    <m.div
       ref={ref}
       onMouseMove={move}
       onMouseLeave={reset}
@@ -42,6 +42,6 @@ export default function Magnetic({
       className={`inline-block ${className}`}
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 }
